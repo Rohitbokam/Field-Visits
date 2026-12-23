@@ -6,10 +6,12 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -42,7 +44,7 @@ class MainActivity : Activity() {
     private val green = Color.parseColor("#176B55")
     private val ink = Color.parseColor("#172B25")
     private val muted = Color.parseColor("#52655D")
-    private val background = Color.parseColor("#F4F6F2")
+    private var currentScreen: String? = null
     private val deepGreen = Color.parseColor("#123E32")
     private val paleGreen = Color.parseColor("#E5F2EC")
     private val amber = Color.parseColor("#974B16")
@@ -83,7 +85,7 @@ class MainActivity : Activity() {
 
     private fun showToday() {
         formOpen = false
-        val page = page()
+        val page = page("today")
         val visits = db.today()
         val synced = visits.count { it.state == SyncState.SYNCED }
         val waiting = db.unsynced().size
@@ -210,7 +212,7 @@ class MainActivity : Activity() {
 
     private fun showForm(savedShop: String = "", savedNote: String = "", savedOutcome: Int = 0) {
         formOpen = true
-        val page = page()
+        val page = page("form")
         page.addView(button("‹ Today’s visits", false) { showToday() })
         space(page, 12)
         page.addView(label("Log a visit", 30, ink, true))
@@ -281,9 +283,14 @@ class MainActivity : Activity() {
         showToday()
     }
 
-    private fun page(): LinearLayout {
+    private fun page(screen: String): LinearLayout {
+        val animate = currentScreen != screen
+        currentScreen = screen
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(this@MainActivity.background)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#E3F2EA"), Color.parseColor("#F6F8F4"), Color.parseColor("#EEF3EC"))
+            )
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -292,12 +299,19 @@ class MainActivity : Activity() {
         }
         scroll.addView(root)
         setContentView(scroll)
+        if (animate) {
+            root.alpha = 0f
+            root.translationY = dp(12).toFloat()
+            root.animate().alpha(1f).translationY(0f)
+                .setDuration(260).setInterpolator(DecelerateInterpolator()).start()
+        }
         return root
     }
 
     private fun panel() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = shape(Color.WHITE, 16, Color.parseColor("#DEE5DF"))
+        background = shape(Color.WHITE, 18, Color.parseColor("#DBE8E0"))
+        elevation = dp(2).toFloat()
         setPadding(dp(16), dp(16), dp(16), dp(16))
     }
 
@@ -320,8 +334,13 @@ class MainActivity : Activity() {
         isAllCaps = false
         textSize = 16f
         setTextColor(if (primary) Color.WHITE else green)
-        background = shape(if (primary) green else Color.parseColor("#E5F2EC"), 10)
-        minHeight = dp(52)
+        val surface = if (primary) GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(deepGreen, green)
+        ).apply { cornerRadius = dp(14).toFloat() }
+        else shape(paleGreen, 14, Color.parseColor("#D3E5DB"))
+        val feedback = if (primary) Color.parseColor("#33FFFFFF") else Color.parseColor("#22176B55")
+        background = RippleDrawable(ColorStateList.valueOf(feedback), surface, null)
+        minHeight = dp(54)
         setTypeface(typeface, Typeface.BOLD)
         setOnClickListener { action() }
     }
