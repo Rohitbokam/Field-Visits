@@ -2,6 +2,10 @@
 
 A small native Android app for field agents logging shop visits without signal.
 
+## Live app testing
+
+[Open the Android demo in your browser](https://appetize.io/app/b_nbolo77rft6re33paf2mgfrvqq). Start the emulator and follow the test steps below. No local installation is required.
+
 ## Run
 
 Open the project in Android Studio. Use JDK 17 or later, Android SDK 35 and an emulator or device running Android 8.0 (API 26) or higher. From the project folder:
