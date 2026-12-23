@@ -10,7 +10,15 @@ import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.*
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -25,7 +33,10 @@ class MainActivity : Activity() {
     private lateinit var shop: EditText
     private lateinit var note: EditText
     private lateinit var outcome: Spinner
-    private val outcomes = arrayOf("Select outcome", "Order placed", "Follow-up needed", "Not interested", "Shop closed")
+    private val outcomes = arrayOf(
+        "Select outcome", "Order placed", "Follow-up needed",
+        "Not interested", "Shop closed"
+    )
     private val green = Color.parseColor("#176B55")
     private val ink = Color.parseColor("#172B25")
     private val muted = Color.parseColor("#52655D")
@@ -159,31 +170,42 @@ class MainActivity : Activity() {
         note = input("What happened?", savedNote, 500, true)
         form.addView(note)
         space(form, 20)
-        form.addView(button("Save visit") {
-            val name = shop.text.toString().trim()
-            if (name.isBlank()) {
-                shop.error = "Enter a shop name"
-                shop.requestFocus()
-                return@button
-            }
-            if (outcome.selectedItemPosition == 0) {
-                Toast.makeText(this, "Choose an outcome", Toast.LENGTH_SHORT).show()
-                return@button
-            }
-            val visit = Visit(UUID.randomUUID().toString(), name,
-                outcomes[outcome.selectedItemPosition], note.text.toString().trim(), System.currentTimeMillis())
-            try {
-                db.save(visit)
-            } catch (_: Exception) {
-                Toast.makeText(this, "Not saved. Please retry.", Toast.LENGTH_LONG).show()
-                return@button
-            }
-            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(shop.windowToken, 0)
-            if (online) runCatching { sync() }
-            Toast.makeText(this, "Visit saved on device.", Toast.LENGTH_SHORT).show()
-            showToday()
-        })
+        form.addView(button("Save visit") { saveVisit() })
         page.addView(form)
+    }
+
+    private fun saveVisit() {
+        val name = shop.text.toString().trim()
+        if (name.isBlank()) {
+            shop.error = "Enter a shop name"
+            shop.requestFocus()
+            return
+        }
+        val selectedOutcome = outcome.selectedItemPosition
+        if (selectedOutcome == 0) {
+            Toast.makeText(this, "Choose an outcome", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val visit = Visit(
+            id = UUID.randomUUID().toString(),
+            shop = name,
+            outcome = outcomes[selectedOutcome],
+            note = note.text.toString().trim(),
+            createdAt = System.currentTimeMillis()
+        )
+        try {
+            db.save(visit)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Not saved. Please retry.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        keyboard.hideSoftInputFromWindow(shop.windowToken, 0)
+        if (online) runCatching { sync() }
+        Toast.makeText(this, "Visit saved on device.", Toast.LENGTH_SHORT).show()
+        showToday()
     }
 
     private fun page(): LinearLayout {
@@ -239,10 +261,9 @@ class MainActivity : Activity() {
             isSingleLine = true
         }
         setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = shape(backgroundColor(), 8, Color.parseColor("#C8D5CB"))
+        background = shape(Color.parseColor("#F8FAF7"), 8, Color.parseColor("#C8D5CB"))
     }
 
-    private fun backgroundColor() = Color.parseColor("#F8FAF7")
     private fun shape(color: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
