@@ -2,6 +2,7 @@ package com.rohit.fieldvisits
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +15,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
@@ -41,6 +43,9 @@ class MainActivity : Activity() {
     private val ink = Color.parseColor("#172B25")
     private val muted = Color.parseColor("#52655D")
     private val background = Color.parseColor("#F4F6F2")
+    private val deepGreen = Color.parseColor("#123E32")
+    private val paleGreen = Color.parseColor("#E5F2EC")
+    private val amber = Color.parseColor("#974B16")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,15 +84,57 @@ class MainActivity : Activity() {
     private fun showToday() {
         formOpen = false
         val page = page()
-        page.addView(label("Field Visits", 30, ink, true))
-        page.addView(label(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), 15, muted))
-        space(page, 22)
+        val visits = db.today()
+        val synced = visits.count { it.state == SyncState.SYNCED }
+        val waiting = db.unsynced().size
+
+        page.addView(label("FIELD VISITS  /  WORKSPACE", 12, green, true))
+        space(page, 6)
+        page.addView(label("Today’s activity", 30, ink, true))
+        page.addView(label(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")), 15, muted))
+        space(page, 20)
+
+        val overview = panel().apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(deepGreen, green)
+            ).apply { cornerRadius = dp(20).toFloat() }
+            setPadding(dp(18), dp(20), dp(18), dp(20))
+        }
+        overview.addView(label("TODAY'S VISITS", 12, Color.parseColor("#BCE3D4"), true))
+        space(overview, 10)
+        val metrics = LinearLayout(this)
+        metric(metrics, visits.size, "Total")
+        metric(metrics, synced, "Synced")
+        metric(metrics, visits.size - synced, "Waiting")
+        overview.addView(metrics)
+        space(overview, 18)
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = visits.size.coerceAtLeast(1)
+            this.progress = synced
+            progressTintList = ColorStateList.valueOf(Color.parseColor("#A2E6C0"))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#487E6C"))
+            contentDescription = "$synced of ${visits.size} visits synced"
+        }
+        overview.addView(progress, LinearLayout.LayoutParams(-1, dp(8)))
+        space(overview, 8)
+        overview.addView(label("$synced of ${visits.size} visits synced", 13, Color.WHITE))
+        page.addView(overview)
+        space(page, 14)
+        page.addView(button("+  Log a visit") { showForm() })
+        space(page, 18)
+
         val connection = panel()
-        connection.addView(label("Demo connection", 15, ink, true))
+        connection.addView(label("Sync & connection", 19, ink, true))
+        space(connection, 6)
+        connection.addView(chip(if (online) "●  Demo online" else "●  Demo offline",
+            if (online) green else amber, if (online) paleGreen else Color.parseColor("#FFF0DF")))
+        space(connection, 8)
         val toggle = Switch(this).apply {
-            text = if (online) "Online (local stub)" else "Offline (simulated)"
+            text = "Demo connection"
             isChecked = online
-            setTextColor(muted)
+            setTextColor(ink)
+            minHeight = dp(48)
             setOnCheckedChangeListener { _, checked ->
                 online = checked
                 prefs.edit().putBoolean("online", checked).commit()
@@ -95,43 +142,60 @@ class MainActivity : Activity() {
             }
         }
         connection.addView(toggle)
-        connection.addView(label("Visits are saved on this device first. Toggle offline to test a failed sync.", 13, muted))
+        connection.addView(label("Local stub · $waiting waiting across all days", 13, muted))
+        space(connection, 10)
+        connection.addView(button("Retry unsynced", false) { retryWithMessage() }.apply {
+            isEnabled = waiting > 0
+            if (!isEnabled) alpha = .55f
+        })
         page.addView(connection)
+        space(page, 24)
+        page.addView(label("Visit history", 21, ink, true))
+        page.addView(label("Today · ${visits.size} recorded", 14, muted))
         space(page, 12)
-        val all = db.today()
-        val waiting = db.unsynced().size
-        val summary = panel()
-        summary.addView(label("Today  ·  ${all.size} visits", 21, ink, true))
-        summary.addView(label("${all.count { it.state == SyncState.SYNCED }} synced  •  $waiting waiting across all days", 14, muted))
-        space(summary, 10)
-        summary.addView(button("Retry unsynced", false) { retryWithMessage() }.apply { isEnabled = waiting > 0 })
-        page.addView(summary)
-        space(page, 12)
-        page.addView(button("+ Log a visit") { showForm() })
-        space(page, 18)
-        if (all.isEmpty()) {
+
+        if (visits.isEmpty()) {
             val empty = panel()
-            empty.addView(label("No visits today", 19, ink, true))
-            empty.addView(label("Log your first shop visit. You can do it without signal.", 15, muted))
+            empty.addView(chip("READY", green, paleGreen))
+            space(empty, 10)
+            empty.addView(label("No visits yet", 19, ink, true))
+            empty.addView(label("Your first visit will appear here, even without signal.", 15, muted))
             page.addView(empty)
         }
-        for (visit in all) {
-            val card = panel()
-            card.addView(label(visit.shop, 19, ink, true))
-            card.addView(label(visit.outcome, 15, muted))
-            if (visit.note.isNotBlank()) card.addView(label(visit.note, 15, ink))
-            space(card, 8)
-            val time = Instant.ofEpochMilli(visit.createdAt).atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("h:mm a"))
-            val status = when (visit.state) {
-                SyncState.SYNCED -> "Synced"
-                SyncState.PENDING -> "Pending"
-                SyncState.FAILED -> "Sync failed · retry"
-            }
-            card.addView(label("$time  •  $status", 13, if (visit.state == SyncState.SYNCED) green else Color.parseColor("#974B16"), true))
-            page.addView(card)
-            space(page, 10)
+        for (visit in visits) {
+            page.addView(visitCard(visit))
+            space(page, 12)
         }
+    }
+
+    private fun metric(row: LinearLayout, count: Int, title: String) {
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(label(count.toString(), 27, Color.WHITE, true))
+        column.addView(label(title, 13, Color.parseColor("#D5ECE3")))
+        row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+
+    private fun visitCard(visit: Visit): LinearLayout {
+        val card = panel()
+        card.addView(label(visit.shop, 20, ink, true))
+        card.addView(label(visit.outcome, 15, muted))
+        if (visit.note.isNotBlank()) {
+            space(card, 8)
+            card.addView(label(visit.note, 15, ink))
+        }
+        space(card, 12)
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val time = Instant.ofEpochMilli(visit.createdAt).atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("h:mm a"))
+        row.addView(label(time, 13, muted), LinearLayout.LayoutParams(0, -2, 1f))
+        val status = when (visit.state) {
+            SyncState.SYNCED -> chip("✓ Synced", green, paleGreen)
+            SyncState.PENDING -> chip("Pending", amber, Color.parseColor("#FFF0DF"))
+            SyncState.FAILED -> chip("Retry needed", Color.parseColor("#A12E32"), Color.parseColor("#FCE7E7"))
+        }
+        row.addView(status)
+        card.addView(row)
+        return card
     }
 
     private fun retryWithMessage() {
@@ -150,14 +214,20 @@ class MainActivity : Activity() {
         page.addView(button("‹ Today’s visits", false) { showToday() })
         space(page, 12)
         page.addView(label("Log a visit", 30, ink, true))
-        page.addView(label("Works even when you’re offline.", 15, muted))
+        page.addView(label("Capture the details of your shop visit.", 15, muted))
+        space(page, 12)
+        page.addView(chip("●  Saved on this device first", green, paleGreen))
         space(page, 20)
         val form = panel()
-        form.addView(label("Shop name", 15, ink, true))
+        form.addView(label("Visit details", 20, ink, true))
+        space(form, 16)
+        form.addView(label("Shop name *", 15, ink, true))
+        space(form, 6)
         shop = input("e.g. Corner Market", savedShop, 100)
         form.addView(shop)
         space(form, 14)
-        form.addView(label("Outcome", 15, ink, true))
+        form.addView(label("Outcome *", 15, ink, true))
+        space(form, 6)
         outcome = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, outcomes)
             setSelection(savedOutcome)
@@ -167,11 +237,14 @@ class MainActivity : Activity() {
         form.addView(outcome)
         space(form, 14)
         form.addView(label("Note (optional)", 15, ink, true))
+        space(form, 6)
         note = input("What happened?", savedNote, 500, true)
         form.addView(note)
         space(form, 20)
         form.addView(button("Save visit") { saveVisit() })
         page.addView(form)
+        space(page, 14)
+        page.addView(label("No signal? Your visit stays saved until the next retry.", 13, muted))
     }
 
     private fun saveVisit() {
@@ -215,7 +288,7 @@ class MainActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(24))
+            setPadding(dp(20), dp(20), dp(20), dp(28))
         }
         scroll.addView(root)
         setContentView(scroll)
@@ -236,13 +309,20 @@ class MainActivity : Activity() {
         setLineSpacing(dp(3).toFloat(), 1f)
     }
 
+    private fun chip(text: String, color: Int, fill: Int) = label(text, 13, color, true).apply {
+        background = shape(fill, 20)
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        layoutParams = LinearLayout.LayoutParams(-2, -2)
+    }
+
     private fun button(text: String, primary: Boolean = true, action: () -> Unit) = Button(this).apply {
         this.text = text
         isAllCaps = false
         textSize = 16f
         setTextColor(if (primary) Color.WHITE else green)
         background = shape(if (primary) green else Color.parseColor("#E5F2EC"), 10)
-        minHeight = dp(48)
+        minHeight = dp(52)
+        setTypeface(typeface, Typeface.BOLD)
         setOnClickListener { action() }
     }
 
